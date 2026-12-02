@@ -227,4 +227,13 @@
   p>code::before, p>code::after, a>code::before, a>code::after,
   li>code::before, li>code::after, figcaption>code::before, figcaption>code::after,
   td>code::before, td>code::after { content: none; }
+
+  /* main.css uses em units assuming the site's 15px body; blog body is 18px,
+     so pin the chrome back to site metrics */
+  .masthead, .sidebar {
+    font-family: "Trebuchet MS", Helvetica, sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  #main { padding-left: 15px; padding-right: 15px; }
 </style>
