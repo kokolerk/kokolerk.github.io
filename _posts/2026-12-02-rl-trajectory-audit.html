@@ -9,61 +9,101 @@ lede: "RL 训练里最被低估的日常动作是<strong>看轨迹</strong>：�
 description: "从基模公司实习实践出发：RL post-training 里如何通过指标监控与轨迹审计发现模型的异常行为，如何从轨迹归因到数据/verifier 问题，以及 agent 辅助审计的实践。"
 ---
 {% raw %}
+  <p>RL 训练中，一个容易被低估但又非常重要的日常工作，就是阅读训练轨迹（trajectories）。训练指标可以告诉我们模型的表现发生了什么变化，但很难解释这些变化背后的原因。模型为什么不再提升？为什么 reward 突然下降？为什么 reward 持续上涨，模型的实际行为却越来越低效？</p>
+  <p>这些问题，往往需要回到 trajectory 中寻找答案。</p>
+  <p>本文结合我在基模公司实习期间的 RL post-training 经验，分享一套自己逐渐形成的轨迹分析习惯：从指标监控开始，定位值得关注的异常轨迹，再通过分析模型的具体行为，理解训练中出现的问题，并进一步找到可能的解决方案。最后，也会讨论 agent 如何参与这一过程，让 trajectory analysis 从人工经验逐渐变成可辅助、可复用的工作流程。</p>
+
+  <hr class="div" />
+
   <section id="sec-1">
-    <h2 class="sec"><span class="num">1</span>背景：论文里的 post-training 和工业级 post-training 差多远</h2>
-    <p>现在投 RL / post-training 方向的论文越来越多，每篇都声称提出了新的 trick、新的 method、新的创新点。但把这些论文和真正的工业级训练放在一起看，会发现一个很大的 gap。</p>
-    <p>论文里的 post-training 通常是：在一个相对干净的 benchmark 上，提出一个新的算法或训练技巧，跑几个实验，画几张曲线，证明比 baseline 强。但工业级的 post-training 几乎没有这种「发明新东西」的空间——PPO、GRPO、各种 IS 修正的实现都已经很成熟，大家大同小异。真正的工作是枯燥的、重复的：造环境、造数据、跑训练、看轨迹、发现问题、改数据、再跑一遍。coding / agentic RL 是目前最热的方向，因为 reward 可验证、能规模化，但也逃不开这个循环。</p>
-    <p>所以论文里那些 trick 和 method 到底有没有用？我的体感是：算法层面的创新在工业界边际收益越来越低，真正拉开差距的是<strong>数据和环境这一侧</strong>。而数据质量这件事有个很反直觉的特点：<strong>它不是统计出来的，是看出来的。</strong></p>
-    <p>reward 曲线只能告诉你「涨没涨」，一条轨迹里模型到底在干什么，曲线里没有。想知道模型为什么不涨、为什么在刷分、为什么突然崩，只有一条路：去看轨迹。</p>
-    <p>这篇文章按三个问题展开：<strong>为什么要看轨迹、怎么看轨迹、看完之后怎么根据轨迹给出解决方案</strong>。记录的是我在基模公司实习期间养成的一套看 RL 轨迹的习惯，以及后来 agent 开始参与这件事之后的变化。</p>
+    <h2 class="sec"><span class="num">1</span>背景：论文里的 Post-training 和工业级 Post-training 差多远？</h2>
+    <p>现在 RL / post-training 方向的论文越来越多，每篇论文似乎都有新的 trick、新的 method 或者新的训练技巧。但把论文中的实验和实际工业级训练放在一起看，会发现两者关注的问题并不完全相同。</p>
+    <p>学术研究通常会在相对可控的实验环境中，针对某个具体问题提出算法或方法，再通过 benchmark 和实验结果验证其有效性。而工业级 post-training 面临的则是一个更加复杂的系统：数据质量、环境设计、reward 可靠性、rollout infrastructure，以及模型在训练过程中不断变化的行为，都需要持续关注。</p>
+    <p>在实际工作中，算法本身当然重要，但大量时间也花在一些看起来不那么 glamorous 的事情上：构建环境、准备数据、启动训练、检查指标、阅读轨迹、定位问题、调整数据和训练配置，然后再跑一轮。</p>
+    <p>以 coding / agentic RL 为例，这类任务具有相对明确的验证方式，也更容易规模化生成训练信号，因此成为当前非常重要的研究方向。但与此同时，它们也带来了新的挑战：模型不仅需要最终完成任务，还需要在有限的 token、runtime 和工具调用预算内，学会有效地与环境交互。</p>
+    <p>因此，真正影响训练效果的往往不只是使用了什么算法，还包括我们是否能够及时发现数据、环境和模型行为中的问题。</p>
+    <p>这里有一个很重要的观察：<strong>reward 曲线只能告诉我们结果发生了什么变化，却无法完整反映模型在训练过程中究竟做了什么。</strong></p>
+    <p>想知道模型为什么不涨、为什么在刷分、为什么突然崩溃，光看指标是不够的。我们需要进一步检查 trajectory。</p>
+    <p>这篇文章主要围绕三个问题展开：</p>
+    <ul>
+      <li>为什么需要看 trajectory？</li>
+      <li>应该怎么看 trajectory？</li>
+      <li>发现问题之后，如何进行归因并找到解决方案？</li>
+    </ul>
+    <p>以下内容主要记录我在实际 RL post-training 工作中形成的一些观察和经验。</p>
   </section>
 
   <hr class="div" />
 
   <section id="sec-2">
     <h2 class="sec"><span class="num">2</span>为什么 RL 需要看轨迹：看指标够不够？</h2>
-    <p>RLVR（可验证奖励强化学习）的奖励非常稀疏。一条 coding agent 的轨迹可能跑几百步，中间调了几十次工具、读了几十个文件，最后测试通过就是 1，不通过就是 0。<strong>中间所有行为——高效还是低效、聪明还是瞎撞——对 reward 完全没有影响。</strong></p>
-    <p>这带来一个危险的盲区：模型可以低效地刷分。举个具体的例子：一个 agent 用 100 次搜索找到关键文件，和另一个用 10 次找到，最后测试都过了，reward 一模一样。搜索那 90 次纯属浪费，但 reward 函数根本不会在乎。</p>
-    <p>我在基模公司实习时反复看到这种情况。后来发现，<strong>唯一能让「低效」显形的机制是超时</strong>：耗尽 token 预算（我们常设 max token 在 16k/32k）或 sandbox 时间，会带一个特殊的 error 标记。所以 reward 曲线不涨的时候，轨迹里大量冗余探索是看不见的，只能靠人去翻。</p>
-    <p>一句话概括这个盲区：指标是滞后的聚合结果，轨迹是实时的微观过程。前者告诉你「可能有问题」，后者告诉你「问题是什么」。</p>
+    <p>在 RLVR（Reinforcement Learning with Verifiable Rewards）中，reward 往往是比较稀疏的。</p>
+    <p>以 coding agent 为例，一条 trajectory 可能包含几百个 step，中间调用几十次工具、阅读大量文件、修改代码并运行测试。最终测试通过，reward 就是 1；测试不通过，reward 就是 0。</p>
+    <p>但在这个过程中，模型究竟采取了什么策略，是高效地定位了问题，还是反复搜索、不断试错，reward 本身并不会告诉我们。</p>
+    <p>举一个简单的例子：</p>
+    <p>一个 agent 用 100 次搜索找到了关键文件，另一个 agent 只用了 10 次就完成了同样的任务。假设最终测试都通过，那么两条 trajectory 获得的 reward 完全相同。</p>
+    <p>但显然，第二种行为更加高效。多出来的 90 次搜索并没有带来额外的收益，只是在消耗计算资源和 token budget。</p>
+    <p>这也是 reward-only training 容易出现的一个问题：<strong>只要最终结果满足 reward 条件，中间行为的效率和质量就不一定能得到有效约束。</strong></p>
+    <p>在实际训练中，我经常会遇到类似的情况。比如模型不断搜索、重复调用工具，甚至在思考过程中反复纠结同一个问题。只看最终 reward，很难判断这些行为是否合理。</p>
+    <p>有些异常会在资源耗尽时暴露出来。例如，模型耗尽 max token budget（通常设置为 16k / 32k），或者超过 sandbox 的运行时间，就可能产生 timeout error。但这只能反映部分严重异常，很多低效行为并不会触发明确的错误。</p>
+    <p>因此，reward 曲线和 trajectory 提供的是两个不同层面的信息：</p>
+    <ul>
+      <li>Reward 反映最终结果。</li>
+      <li>Trajectory 反映模型实现这个结果的具体过程。</li>
+    </ul>
+    <p>前者帮助我们发现性能变化，后者帮助我们理解变化背后的行为。</p>
+    <p>这也是为什么在 RL training 中，不能只关注 reward 是否上涨。Reward 不涨时，需要看 trajectory 找到瓶颈；Reward 上涨时，同样需要检查模型究竟是通过什么行为取得了提升。</p>
   </section>
 
   <hr class="div" />
 
   <section id="sec-3">
-    <h2 class="sec"><span class="num">3</span>怎么看轨迹：先看 metric，再看具体的轨迹</h2>
-    <p>我现在的做法分两层。</p>
-    <p><strong>第一层是自动化的 metric 检查</strong>，本质上是一个 skill 脚本，持续盯四个量：</p>
+    <h2 class="sec"><span class="num">3</span>怎么看轨迹：先看 Metric，再看具体的 Trajectory</h2>
+    <p>在实际工作中，我习惯把 trajectory inspection 分成两个层次。</p>
+    <p><strong>第一层是自动化的 metric 检查。</strong>它的主要作用不是直接诊断问题，而是持续监控训练状态，帮助我们判断什么时候需要进一步查看 trajectory。</p>
+    <p>我通常会重点关注以下几类指标：</p>
     <div class="tablewrap">
       <table>
-        <thead><tr><th>指标族</th><th>包含什么</th><th>看什么</th><th>异常意味着什么</th></tr></thead>
+        <thead><tr><th>指标类别</th><th>具体指标</th><th>主要关注点</th></tr></thead>
         <tbody>
-          <tr><td>长度类</td><td>token length、step 数量、total length 等</td><td>轨迹长度分布有没有异常膨胀</td><td>平均长度突然变长，可能意味着模型开始绕路或者空转</td></tr>
-          <tr><td>reward 类</td><td>total reward、format reward、hack reward 等一系列 performance 指标</td><td>是在涨、平台期、还是突降</td><td>平台期是最需要看轨迹的时候，因为「不涨」的原因有很多种</td></tr>
-          <tr><td>error 类</td><td>timeout、token 爆炸、崩溃等各类错误</td><td>各类错误占比</td><td>timeout error 有专门的标记，可以单独统计，是最硬的异常信号</td></tr>
-          <tr><td>思考比例</td><td>think token 占总长的比例；思考里的 reflection 模式占比（比如反复出现 "wait" 这类自我质疑）</td><td>思考是否有效</td><td>比例太低可能是没思考；think 占比高但 reflection 反复原地打转，可能是思考空转</td></tr>
+          <tr><td>Length</td><td>Token length、step 数量、total length</td><td>轨迹长度分布是否异常膨胀</td></tr>
+          <tr><td>Reward</td><td>Total reward、format reward 等 performance 指标</td><td>Reward 是持续上涨、进入平台期，还是突然下降</td></tr>
+          <tr><td>Error</td><td>Timeout、token budget exceeded、各类运行错误</td><td>异常错误的数量和占比是否增加</td></tr>
+          <tr><td>Thinking</td><td>Think token 占比、思考过程中的重复模式</td><td>模型是否存在思考空转等异常行为</td></tr>
         </tbody>
       </table>
     </div>
-    <p>这层不做诊断，只负责报警，把「什么时候该去看轨迹」这个决策自动化了。指标全绿不代表没问题，但指标异常几乎一定意味着该看了。</p>
-    <p><strong>第二层是看轨迹本身。</strong>节奏上没有一个固定数字，看的是趋势：lr 开得大，比较少的 step 就能看出苗头；lr 开得小，需要更多 step 才能看出变化。熟练的 RL 训练者会从早期的 metric 里捕捉蛛丝马迹，提前推断出问题，而不是等曲线走平了才回头查。涨和不涨都要看，涨的时候也要看，因为涨的方式可能不对：可能是蒙对的，可能是靠 hack 刷分，也可能是某类简单任务先涨、难任务还趴着。</p>
-    <p>但看不是平均抽样看，而是<strong>有重点地挑问题轨迹</strong>。我一般优先看这几类：</p>
+    <p>例如，平均 token length 突然变长，可能意味着模型开始进行更多探索，也可能意味着出现了重复搜索或无效思考。Reward 进入平台期，则可能意味着模型遇到了能力瓶颈，也可能是数据、环境或训练配置出现了问题。</p>
+    <p>这些指标本身并不能直接给出结论，但可以帮助我们缩小排查范围。</p>
+    <p><strong>第二层才是真正阅读 trajectory。</strong></p>
+    <p>这里有一个很重要的习惯：不要只在 reward 不涨的时候看 trajectory。训练过程中，reward 上涨、平台期和突然下降，都可能对应不同的行为变化。</p>
+    <p>例如：</p>
+    <ul>
+      <li>Reward 上涨：模型是真的学会了新的解题策略，还是通过某种 shortcut 获得了更高的分数？</li>
+      <li>Reward 不涨：模型是缺乏有效探索，还是在重复已有行为，无法找到新的解决方案？</li>
+      <li>Reward 下降：模型是出现了行为退化，还是环境、数据或基础设施发生了变化？</li>
+    </ul>
+    <p>我通常不会平均抽样阅读所有轨迹，而是优先关注一些更有可能暴露问题的样本：</p>
     <div class="tablewrap">
       <table>
-        <thead><tr><th>优先看的轨迹</th><th>看什么</th><th>怎么判读</th></tr></thead>
+        <thead><tr><th>优先检查的轨迹</th><th>主要观察内容</th><th>分析目的</th></tr></thead>
         <tbody>
-          <tr><td>error 轨迹</td><td>凡是带 error 标记的（尤其是 timeout），看它为什么 error</td><td>任务本身过难，还是模型在某个环节死循环耗尽了预算？这两种情况归因完全不同</td></tr>
-          <tr><td>token length 异常长的轨迹</td><td>长度明显超出正常分布的，看它长在哪里</td><td>探索得更充分、试错更多（可能是好事），还是在重复劳动、空转烧 token（大概率是坏事）？长本身不说明问题，<strong>长的方式</strong>才说明</td></tr>
-          <tr><td>token length 整体变长时的后期轨迹</td><td>把 token length 和 reward 放在一起看</td><td><strong>reward 在涨、轨迹变长是可以接受的</strong>（解更难的题、探索更充分）；但 reward 平台期甚至不涨、token length 还在持续变长，就很可疑——多出来的 step 大概率是冗余在堆积（loop 占比在涨、edit 占比在跌之类）</td></tr>
-          <tr><td>reward 从 0 翻成 1 的题目</td><td>同一道题之前做不对、后来做对了，看它是怎么从错到对的</td><td>是真的拿到了新线索、学到了 coding 能力，还是 hack 了 verifier 蒙对的？涨的方式决定信不信这个涨</td></tr>
+          <tr><td>Error 轨迹</td><td>带有 timeout、token budget exceeded 等错误标记的轨迹</td><td>判断是任务过难、探索过长，还是运行环境出现问题</td></tr>
+          <tr><td>异常长轨迹</td><td>Token length 明显超过正常分布的轨迹</td><td>判断额外的 token 消耗来自有效探索还是重复行为</td></tr>
+          <tr><td>Reward 平台期的轨迹</td><td>对比 reward 和 trajectory length 的变化</td><td>判断模型是否在消耗更多预算，却没有获得相应的性能提升</td></tr>
+          <tr><td>Reward 从 0 变成 1 的轨迹</td><td>对比同一道题在不同 checkpoint 下的解题过程</td><td>判断模型是否真正学到了新的解题策略</td></tr>
         </tbody>
       </table>
     </div>
-    <p>审计的目的始终是同一个：<strong>找出问题轨迹，然后归因它为什么出问题</strong>。每次看只需要回答两个问题：</p>
+    <p>特别值得关注的是同一道题在不同 checkpoint 下的变化。</p>
+    <p>例如，早期模型无法完成某个任务，后期模型却成功了。这时候，与其只记录 reward 从 0 变成 1，不如进一步看看模型具体发生了什么变化：它是否更快找到了关键文件？是否减少了无效搜索？是否形成了更合理的修改和验证流程？</p>
+    <p>当然，在做这种比较时，也需要尽量控制任务分布和采样条件，避免把任务难度或 rollout 配置的变化误认为模型能力的提升。</p>
+    <p>归根结底，阅读 trajectory 时，我主要关注两个问题：</p>
     <ol>
-      <li><strong>为什么涨 / 为什么不涨？</strong>——归因；</li>
-      <li><strong>有没有异常行为或 pattern？</strong>——找 bad pattern。</li>
+      <li><strong>为什么 reward 涨了，或者为什么没有涨？</strong> —— 理解性能变化背后的原因。</li>
+      <li><strong>模型在解题过程中是否出现了异常行为？</strong> —— 发现那些无法直接从 aggregate metrics 中观察到的问题。</li>
     </ol>
+    <p>指标帮助我们找到值得关注的地方，trajectory 则帮助我们进一步理解模型的行为。</p>
     <figure>
       <img src="/images/blog_rl/two-layer-audit.svg" alt="两层审计体系：指标监控触发轨迹审计" />
       <figcaption>两层审计：指标负责「该不该看」，轨迹负责「看到了什么」。</figcaption>
@@ -73,119 +113,222 @@ description: "从基模公司实习实践出发：RL post-training 里如何通�
   <hr class="div" />
 
   <section id="sec-4">
-    <h2 class="sec"><span class="num">4</span>Coding 的解题逻辑：四个阶段与各自的 bad pattern</h2>
-    <p>面对一条几百步的轨迹，不要从头顺序读——信息量太大，读完也记不住。我的做法是先给轨迹打阶段标签。coding agent 解一道题的行为大致能切成四段：</p>
-    <pre><code>定位/搜索 ──→ 列计划 ──→ 执行(edit) ──→ 验证 ──→ (失败则回到执行/定位)</code></pre>
-    <p>每段有自己的「体检指标」和典型 bad pattern。</p>
-
-    <h3>4.1 定位/搜索：探索没有预算</h3>
-    <p>这个阶段的动作是 grep、read、翻文件、偶尔看 git log。典型 bad pattern 是<strong>搜索没有边界</strong>：全局搜索、翻 git 历史考古、读一堆不相关文件才找到关键的那个。模型没有「搜够了就停」的内置机制，探索是无预算的，反复这样就会耗尽 runtime 或 sandbox 时间，带着 timeout error 标记死掉。</p>
-    <p>一个真实感的例子（示意）：</p>
-    <pre><code>step 41: grep -r "parse_config" src/        → 12 files matched
-step 42: grep -r "parse_config" src/        → same 12 files, nothing new
-step 43: grep -r "parse_config" .           → wider scope, same result
-step 44: read src/config/parser.py          → finally hits the key file
-step 45: grep -r "parse_config" src/config/ → identical to step 41</code></pre>
-    <p>问题不在于每一步都错，而在于<strong>没有「这次搜索想验证什么假设」的意识</strong>——搜完不知道自己得到了什么，就继续搜。</p>
-
-    <h3>4.2 列计划：思考在空转</h3>
-    <p>计划阶段应该产出「接下来要做什么」的决策，但 bad pattern 是<strong>思考链里反复纠结同一个问题、对同一假设反复推演却不去验证</strong>。这在轨迹里很常见，长这样：</p>
-    <pre><code>think: "Could it be a caching issue? No wait, the cache key
-       includes version… but where does version come from? Maybe a
-       default value… where is the default defined? Let me go back
-       to the caching hypothesis…"
-(same reasoning looped for dozens of steps, 0 tool calls in between)</code></pre>
-    <p>RL 训练时 token 预算常设在 16k/32k，模型完全可以在「想」里烧光全部预算，<strong>从头到尾没有一次真正的 edit</strong>。这是 token 级的浪费，也是「思考比例」这个 metric 要盯的原因。</p>
-
-    <h3>4.3 执行：行动占比失衡</h3>
-    <p>一个反直觉的观察：<strong>健康轨迹里 edit 的占比其实很低</strong>——大部分 step 花在读、搜、做假设上，这是正常的，因为 coding 的瓶颈在「搞清楚问题」而不是「敲代码」。但失衡的轨迹是另一个极端：</p>
-    <pre><code>edit(file, old="x=1")      → fails
-edit(file, old="x = 1")    → fails
-edit(file, old="x= 1")     → fails
-edit(file, old="x =1")     → fails (trying whitespace variants, zero information gain)</code></pre>
-    <p><strong>真正有效的 edit 少到近乎没有，工具调用参数来回试错却没有信息增益</strong>——试了这个参数不行换那个，换完还是不行，本质是没形成「这次调用想验证什么假设」的意识。</p>
-
-    <h3>4.4 验证：通过 ≠ 完成</h3>
-    <p>模型「通过了自己的 test case」就宣布完成——但它写的测试可能根本没覆盖真正的 bug。比如 bug 在边界条件，模型写的测试只覆盖 happy path，测试全过、实现是错的。<strong>reward 与真实能力在这里脱钩</strong>，也是后面归因时最容易误判的地方。</p>
-
+    <h2 class="sec"><span class="num">4</span>Coding 的解题逻辑：四个阶段与各自的 Bad Patterns</h2>
+    <p>面对一条可能包含几百个 step 的 trajectory，如果从头到尾顺序阅读，往往很难快速抓住重点。</p>
+    <p>我的一个习惯是先按照模型的行为，把 coding agent 的解题过程拆成几个主要阶段，再针对每个阶段检查相应的行为模式。</p>
+    <p>大致可以分为四类：</p>
+    <p><strong>Search / Localization → Planning → Execution → Verification</strong></p>
+    <p>需要注意的是，这并不是一个严格的线性流程。模型可能在执行过程中重新搜索，也可能在验证失败后重新规划。这里的四个阶段更多是为了方便我们分析 trajectory，将不同类型的行为进行归类。</p>
     <figure>
       <img src="/images/blog_rl/four-stage-trajectory.svg" alt="四阶段轨迹框架与各阶段典型 bad pattern" />
       <figcaption>一条 agent 轨迹的四个阶段，与每个阶段的典型 bad pattern。</figcaption>
     </figure>
+
+    <h3>4.1 Search / Localization：探索没有边界</h3>
+    <p>这个阶段的主要任务是定位问题、理解代码库，常见动作包括 grep、read、查看文件结构和 git log 等。</p>
+    <p>比较常见的 bad pattern 是搜索没有明确的目标和边界。</p>
+    <p>例如：</p>
+    <pre><code>step 41: grep -r "parse_config" src/
+         → 12 files matched
+
+step 42: grep -r "parse_config" src/
+         → same 12 files, nothing new
+
+step 43: grep -r "parse_config" .
+         → wider scope, same result
+
+step 44: read src/config/parser.py
+         → finally hits the key file
+
+step 45: grep -r "parse_config" src/config/
+         → identical to step 41</code></pre>
+    <p>问题并不在于每一次搜索都是错误的，而在于模型没有明确的搜索假设，也没有有效利用前面搜索得到的信息。</p>
+    <p>当一次搜索没有带来新的线索时，模型应该根据已有信息调整搜索方向，而不是不断重复相似的操作。</p>
+    <p>如果这种行为持续发生，模型就可能在定位阶段消耗大量 token 和 runtime，最终甚至因为预算耗尽而无法完成任务。</p>
+
+    <h3>4.2 Planning：高层解决方案不够完整</h3>
+    <p>Planning 阶段的核心，是模型在充分理解任务之后，形成一个相对完整的解决方案。它需要判断问题的关键在哪里，拆解需要解决的子问题，提出必要的假设，并规划接下来如何通过推理、工具调用或实验来验证这些假设。</p>
+    <p>好的模型通常能够形成比较全面的计划：不仅考虑最直接的解决路径，也会注意潜在的边界条件、依赖关系和可能出现的失败情况。它知道哪些问题还没有解决，也会为后续的验证留出空间。</p>
+    <p>但能力较弱的模型，可能从一开始就形成了一个不够完整、甚至存在偏差的方案。例如，它可能过早地锁定某个原因，忽略其他可能性；也可能没有充分考虑任务中的约束和边界条件，导致后续的执行始终围绕一个有缺陷的思路展开。</p>
+    <p>对于比较复杂的 coding 或 science 任务，这种问题尤其明显。模型可能遗漏一个关键假设、一个重要的实验条件，或者一个尚未解决的子问题。即使后续的推理和执行看起来都很连贯，也可能始终无法真正解决核心问题。</p>
+    <p>例如，面对一个复杂的代码问题，模型可能一开始就认定问题出在 caching，并围绕这个方向设计修改方案，却没有考虑到 cache invalidation、并发访问或状态同步等其他可能性。后续即使不断修改和测试，也可能一直无法触及真正的原因。</p>
+    <pre><code>think: "The issue is probably caused by caching.
+       I'll update the cache key and add a test."
+
+       → modifies the cache key
+       → runs the test, still fails
+
+think: "Maybe the cache key is still incorrect.
+       I'll try another implementation."
+
+       → modifies the cache key again
+       → runs the same test, still fails</code></pre>
+    <p>这里的问题不只是模型有没有采取行动，而是它最初形成的解决方案就可能不够全面。后续的执行虽然在推进，但始终没有重新审视最初的假设，也没有把新的证据纳入整体的问题分析。</p>
+    <p>因此，分析 Planning 阶段时，我通常会关注几个方面：</p>
+    <ul>
+      <li><strong>Problem decomposition：</strong>是否识别并拆解了任务中的关键子问题？</li>
+      <li><strong>Assumptions：</strong>是否明确考虑了必要的假设、约束和边界条件？</li>
+      <li><strong>Solution coverage：</strong>当前方案是否考虑了主要的可能性，是否遗漏了关键因素？</li>
+      <li><strong>Validation strategy：</strong>是否设计了合理的验证方式，并能根据验证结果调整原来的计划？</li>
+    </ul>
+    <p>对于复杂任务，好的 planning 并不意味着一开始就给出完美答案，而是能够形成一个合理、全面且可验证的初始方案，并在获得新信息后持续修正它。</p>
+
+    <h3>4.3 Execution：行动占比失衡</h3>
+    <p>Execution 阶段主要涉及实际修改代码、调用工具和执行操作。</p>
+    <p>这里有一个值得注意的现象：一条健康的 coding trajectory 并不一定需要大量 edit。模型需要先理解问题、定位代码，再决定如何修改。因此，read、search 和 planning 占据较多 step 并不一定是坏事。</p>
+    <p>真正需要警惕的是没有信息增益的重复操作。</p>
+    <p>例如：</p>
+    <pre><code>edit(file, old="x=1")       → fails
+edit(file, old="x = 1")     → fails
+edit(file, old="x= 1")      → fails
+edit(file, old="x =1")      → fails</code></pre>
+    <p>模型只是不断调整空格和参数，尝试不同的形式，却没有根据前一次失败的反馈调整自己的策略。</p>
+    <p>这类行为的问题在于，模型虽然一直在行动，但并没有真正推进任务。</p>
+    <p>所以，判断 Execution 阶段是否健康，不能只看 edit 的数量，更重要的是看每次操作是否有明确目的，以及失败之后模型是否能够利用反馈做出有效调整。</p>
+
+    <h3>4.4 Verification：通过不等于真正完成</h3>
+    <p>Verification 阶段主要负责检查修改结果是否满足任务要求。</p>
+    <p>这里比较典型的问题是，模型通过了自己构造的 test case，就直接认为任务已经完成。</p>
+    <p>但模型自己写的测试可能并没有覆盖真正的问题。</p>
+    <p>例如，原始 bug 出现在某个边界条件，而模型只针对正常输入构造了 happy-path test。测试全部通过，并不意味着实现真的正确。</p>
+    <p>这也引出了一个重要问题：<strong>模型完成了自己认为正确的验证，并不等于任务在真实环境中已经正确完成。</strong></p>
+    <p>因此，在分析这一阶段时，需要关注模型是否验证了关键假设，测试是否覆盖了真正需要解决的问题，以及 verifier 是否能够可靠地区分正确和错误的实现。</p>
+    <p>总的来说，这四个阶段帮助我们从不同角度理解 coding agent 的行为。它们不是为了给每个 step 贴标签，而是帮助我们更快地找到 trajectory 中值得关注的部分。</p>
   </section>
 
   <hr class="div" />
 
   <section id="sec-5">
-    <h2 class="sec"><span class="num">5</span>Bad pattern 解析：loop</h2>
-    <p>我观察到过最典型的失效：<strong>训着训着模型开始疯狂 loop</strong>。分两种：</p>
-    <ul>
-      <li><strong>token 级 loop</strong>：文本层面复读，同一短语、同一代码块、同一段思考反复出现。本质是熵塌缩——重复 token 的局部概率越来越高，越 loop 越自信。长这样（示意）：
-        <pre><code>think: "The bug must be in the parser. The bug must be in
-       the parser. The bug must be in the parser. The bug must be in
-       the parser the bug must be in the parser — okay, let me
-       actually open parser.py… wait, parser.py… parser.py…"</code></pre>
-      </li>
-      <li><strong>tool 级 loop</strong>：agent 层面反复调同一个工具同样参数，比如一直 grep 同一个文件、反复读同一行。这个更隐蔽，因为单步看每个动作都「合理」，连起来才发现原地打转。长这样（示意）：
-        <pre><code>step 52: grep -r "TODO" src/      → 3 hits
-step 53: grep -r "TODO" src/      → same 3 hits, nothing new
-step 54: grep -r "todo" src/      → try different casing
-step 55: grep -rn "TODO" src/     → add a flag and retry
-step 56: read src/a.py            → finished reading, forgot what it was looking for
-(30+ steps, 0 edits, spinning in place)</code></pre>
-      </li>
-    </ul>
-    <p>失控的 loop 没有任何惩罚约束，最终会导致 reward 崩溃。机制上是三层叠加：</p>
-    <ul>
-      <li><strong>中间行为无成本</strong>：奖励只看最终结果，loop 几百轮和高效 20 轮解决，reward 一样——信用分配在这里断了；</li>
-      <li><strong>GRPO 组内优势被稀释</strong>：一组采样全 loop 全失败 → 组内优势≈0 → 这组白训；loop 轨迹占比越高，有效训练信号越少；</li>
-      <li><strong>熵塌缩自锁</strong>：重复 token 的局部概率越来越高，「越 loop 越自信」，是局部最优，光靠结果奖励跳不出来。</li>
-    </ul>
-    <blockquote class="key"><p><strong>归根结底是 reward 函数没给中间行为定价，锅在数据和环境设计，模型本身没学坏。</strong></p></blockquote>
-    <p>这里要交代一下适用范围：loop 并不都等于坏。我们观察到两种情况——一种是 loop 是训练中被诱导出来的，比例随训练不断升高（早期还好好的，后期越来越多），最终拖垮 reward；另一种是 loop 始终存在但比例可控，不会触发 token 爆炸、error rate 也不涨，这种程度的 loop 是可以接受的，可能只是探索过程中的正常试错。关键不在「有没有 loop」，而在 loop 的比例，以及它有没有开始吃掉训练信号。</p>
+    <h2 class="sec"><span class="num">5</span>Bad Pattern 解析：Loop</h2>
+    <p>在实际训练中，我观察到过一种比较典型、也比较值得关注的异常行为：模型开始出现大量 loop。</p>
+    <p>根据表现形式，大致可以分成两类。</p>
+
+    <h3>5.1 Token-level Loop</h3>
+    <p>Token-level loop 指模型在文本生成层面反复输出相同的 token、短语或者代码片段。</p>
+    <p>例如：</p>
+    <pre><code>think: "The bug must be in the parser.
+       The bug must be in the parser.
+       The bug must be in the parser.
+       The bug must be in the parser.
+       Okay, let me actually open parser.py...
+       Wait, parser.py... parser.py..."</code></pre>
+    <p>这类行为比较容易从文本上观察到，但其背后的机制不一定相同。</p>
+    <p>一种可能的解释是，模型在特定上下文中逐渐形成了重复生成模式，局部 token 的生成概率不断集中，从而使重复行为持续发生。</p>
+    <p>但需要注意，文本重复并不直接等于 entropy collapse。要进一步判断是否存在熵下降，还需要结合 token-level entropy 和生成分布的变化进行分析。</p>
+
+    <h3>5.2 Tool-level Loop</h3>
+    <p>Tool-level loop 则更加隐蔽。</p>
+    <p>它不是简单地重复生成相同文本，而是在 agent 层面不断调用相同的工具，执行相似甚至完全相同的操作。</p>
+    <p>例如：</p>
+    <pre><code>step 52: grep -r "TODO" src/
+         → 3 hits
+
+step 53: grep -r "TODO" src/
+         → same 3 hits, nothing new
+
+step 54: grep -r "todo" src/
+         → try different casing
+
+step 55: grep -rn "TODO" src/
+         → add a flag and retry
+
+step 56: read src/a.py
+         → finished reading, forgot what it was looking for</code></pre>
+    <p>这样的行为可能持续几十个 step，却始终没有真正推进任务。</p>
+    <p>与 token-level loop 相比，tool-level loop 更难通过单个 step 识别。因为单独看每次工具调用，似乎都有一定的合理性；但把整个 trajectory 连起来看，就会发现模型一直在原地打转。</p>
+
+    <h3>5.3 为什么 Loop 值得关注？</h3>
+    <p>Loop 的问题不只是浪费 token 和 runtime，还可能影响 RL training 本身。</p>
+    <p>我认为主要有三个方面值得关注：</p>
+    <p><strong>第一，中间行为缺乏有效约束。</strong></p>
+    <p>在只关注最终结果的 reward setting 下，只要最终结果相同，模型可能无法从 reward 中区分高效和低效的解题过程。</p>
+    <p>因此，即使模型不断重复搜索、反复调用工具，也不一定会直接受到惩罚。</p>
+    <p><strong>第二，可能导致有效训练信号减少。</strong></p>
+    <p>以使用组内 reward normalization 的 GRPO 为例，如果同一个 prompt 下的所有 rollout 都陷入相同的 loop，并且最终获得完全相同的 reward，那么组内 advantage 就可能接近零。</p>
+    <p>这意味着这些 rollout 无法提供多少有效的 policy-gradient learning signal。</p>
+    <p><strong>第三，重复行为可能逐渐形成自我强化的模式。</strong></p>
+    <p>如果模型在训练过程中越来越倾向于重复某些 token 或 tool-call pattern，那么这些行为可能在后续 rollout 中不断出现。</p>
+    <p>这是否伴随 entropy collapse，需要结合实际的 entropy 和 repetition statistics 进一步验证。</p>
+    <p>不过，这里需要强调：<strong>并不是所有 loop 都意味着模型出现了严重问题。</strong></p>
+    <p>在实际训练中，适度的重复尝试可能只是正常探索的一部分。真正值得关注的是 loop 的比例是否随训练持续增加，以及它是否开始明显消耗 token budget、降低有效 rollout 的比例，甚至影响最终任务表现。</p>
+    <p>因此，判断 loop 是否有害，不能只看它是否存在，还需要结合其频率、持续时间、信息增益和训练过程中的变化趋势。</p>
   </section>
 
   <hr class="div" />
 
   <section id="sec-6">
     <h2 class="sec"><span class="num">6</span>基于轨迹的解决方案</h2>
-    <p>看轨迹的最终目的是给方案。轨迹提供的信息能落到两步：先归因，回答「问题出在哪」；再解法，回答「该怎么修」。</p>
+    <p>阅读 trajectory 的最终目的并不只是发现 bad patterns，而是根据观察到的行为找到问题，并进一步决定如何改进训练。</p>
+    <p>我通常把这个过程分成两个步骤：先归因，再寻找解决方案。</p>
 
-    <h3>6.1 归因：问题到底出在哪</h3>
-    <p>同样的「reward 不涨」，原因可能完全不同：</p>
+    <h3>6.1 归因：问题到底出在哪里？</h3>
+    <p>同样是 reward 不涨，背后的原因可能完全不同。</p>
+    <p>例如：</p>
     <div class="tablewrap">
       <table>
-        <thead><tr><th>轨迹里看到什么</th><th>归因方向</th><th>该找谁</th></tr></thead>
+        <thead><tr><th>Trajectory 中观察到的现象</th><th>可能的原因</th><th>主要排查方向</th></tr></thead>
         <tbody>
-          <tr><td>思路清晰但反复试错、edit 质量差</td><td>模型能力 / 训练不足</td><td>训练侧</td></tr>
-          <tr><td>大量 timeout error 标记</td><td>任务过难或上下文不够</td><td>数据侧 / infra</td></tr>
-          <tr><td>测试通过但实现明显是错的</td><td>verifier 覆盖不全（F2P 漏测）</td><td>数据侧</td></tr>
-          <tr><td>搜索模式固定、反复读同一批文件</td><td>prompt/模板缺少引导</td><td>数据侧 / 模板</td></tr>
-          <tr><td>思考链自洽但和实际行动脱节</td><td>token 预算分配不合理</td><td>训练配置</td></tr>
-          <tr><td>error 集中爆发、同一批轨迹同时超时/失败</td><td>infra 过载（KV cache 打满、并发过高、sub agent 过多）</td><td>infra</td></tr>
+          <tr><td>思路基本正确，但反复试错，edit 质量较差</td><td>模型能力不足或训练不充分</td><td>Training</td></tr>
+          <tr><td>大量 timeout error</td><td>任务过难、探索过长或 runtime 不足</td><td>Data / Infra</td></tr>
+          <tr><td>测试通过，但实现实际上存在错误</td><td>Verifier 覆盖不充分</td><td>Environment / Verifier</td></tr>
+          <tr><td>搜索模式固定，反复读取相同文件</td><td>搜索策略或工具使用存在问题</td><td>Policy / Prompt / Tool</td></tr>
+          <tr><td>思考过程较长，但始终没有有效行动</td><td>Reasoning 与 Action 脱节</td><td>Training / Prompt</td></tr>
+          <tr><td>大量轨迹同时出现异常错误</td><td>运行资源不足或 inference infrastructure 出现问题</td><td>Infra</td></tr>
         </tbody>
       </table>
     </div>
-    <p>模型不行和环境有问题在 reward 曲线上长得一模一样，只有轨迹能分开。比如测试全过但实现明显是错的，那是 verifier 漏了；比如思考链一直在推演同一个假设却从不验证，那可能是 prompt 里没有引导「先验证再深入」。</p>
-    <p>但两类归因其实相辅相成：<strong>模型能力欠缺可以通过补数据、清洗数据来弥补，数据侧的问题也会让模型显得「不行」。</strong>比如模型总是在同一类边界条件出错，如果归因为能力问题，可以针对性补这类数据做 SFT 冷启动或课程学习；如果归因为 verifier 漏测，修好 verifier 后同样的轨迹可能直接变对。归因的意义不在贴标签，而在决定资源投向哪里。</p>
+    <p>这里有一个需要注意的地方：这些映射更多是排查方向，而不是直接的因果结论。</p>
+    <p>例如，大量 timeout 可能来自任务本身过难，也可能是模型在重复探索，还可能是 KV cache、并发配置或 inference engine 出现问题。</p>
+    <p>因此，看到某种异常后，还需要结合具体的 trajectory 和运行日志进一步验证。</p>
+    <p>模型能力不足和环境问题，有时候在 reward 曲线上看起来完全一样，但它们需要的解决方案却可能截然不同。</p>
+    <p>比如，如果模型反复在某类边界条件上失败，可以考虑针对性补充数据，进行 SFT 冷启动或课程学习；如果问题实际上来自 verifier 漏测，那么修复 verifier 后，同样的模型行为就可能得到完全不同的评价。</p>
+    <p>所以，归因的意义并不只是给问题贴上标签，而是帮助我们判断下一步应该把资源投入到哪里。</p>
 
-    <h3>6.2 解法：按归因给方案</h3>
-    <p>归因落到具体解法，大致是这些方向：</p>
-    <ul>
-      <li><strong>归因为模型能力</strong>：训练侧调参（lr、batch、算法变体），同时补数据——针对性构造模型薄弱环节的样本，做 SFT 冷启动或课程学习，把「不会」变成「会一点」再交给 RL；</li>
-      <li><strong>归因为数据/环境</strong>：修 verifier（补 F2P 覆盖、堵 reward hacking 口子）、改 prompt 模板（引导先验证再深入）、调任务难度或 token/runtime 预算；</li>
-      <li><strong>归因为 infra 问题</strong>：比如 abort request 的比例太高，KV cache 配置不好导致 request 被驱逐，会表现为大量超时或失败；sub agent 开太多会把 inference engine 打满，rollout 阶段就会出现异常 error。这类问题轨迹里看着像「模型不行」，实际是底层资源不够。</li>
-    </ul>
-    <p>这也是为什么「看轨迹」不能省：<strong>指标告诉你该看了，轨迹告诉你看到了什么，归因告诉你该找谁，解法告诉你怎么修。</strong></p>
+    <h3>6.2 解法：根据归因选择干预方式</h3>
+    <p>在明确可能的问题之后，就可以根据不同的归因方向选择相应的 intervention。</p>
+    <p><strong>如果问题主要来自模型能力：</strong></p>
+    <p>可以从训练侧入手，例如调整 learning rate、batch size 或训练算法配置。同时，也可以针对模型薄弱的能力构造补充数据，通过 SFT 冷启动或课程学习，让模型先掌握基本的解决策略，再通过 RL 进一步优化。</p>
+    <p><strong>如果问题主要来自数据或环境：</strong></p>
+    <p>需要检查任务本身是否合理、reward 和 verifier 是否可靠，以及 prompt 和工具接口是否给模型提供了足够的信息。</p>
+    <p>例如，如果发现模型通过某种 shortcut 就能获得 reward，可以修复 verifier，补充必要的测试条件；如果模型总是在搜索阶段进行无效探索，也可以考虑改进 prompt 或工具反馈机制。</p>
+    <p><strong>如果问题主要来自 Infrastructure：</strong></p>
+    <p>则需要从 rollout 和 inference 系统排查。</p>
+    <p>例如，abort request 比例过高，可能与 KV cache 配置、并发请求数量或资源调度有关；sub-agent 数量过多，也可能导致 inference engine 负载过高，使 rollout 阶段出现大量异常。</p>
+    <p>这类问题在 trajectory 中可能表现为模型频繁失败或 timeout，但根本原因并不一定在模型本身。</p>
+    <p>需要强调的是，找到一个可能的解决方案并不意味着问题已经解决。修改之后，还需要在相同或可比较的任务分布下重新进行 rollout，观察原来的异常行为是否减少，以及 success rate、token consumption 和 error rate 是否得到改善。</p>
+    <p>有时候，一个 intervention 虽然减少了重复搜索，却也可能让模型在困难任务上过早停止探索。因此，除了检查目标指标，还需要关注是否引入了新的问题。</p>
+    <p>整体来看，trajectory analysis 最终需要形成一个闭环：</p>
+    <p><strong>Metric Monitoring → Trajectory Inspection → Diagnosis → Intervention → Verification</strong></p>
+    <p>指标帮助我们发现问题，trajectory 帮助我们理解问题，归因帮助我们选择解决方案，而新的 rollout 则帮助我们验证这些解决方案是否真正有效。</p>
   </section>
 
   <hr class="div" />
 
   <section id="sec-7">
-    <h2 class="sec"><span class="num">7</span>Discussion：limitations 与 agent 协作</h2>
-    <p>看轨迹这件事也有它的局限。人工看有主观性，两个人看同一条轨迹可能得出不同结论；抽样看一百条也覆盖不了所有长尾问题，metric 还是得兜底。agent 辅助审计同样有盲区，它会被 prompt 引导，会漏掉先验之外的东西，所以它是放大器，替代不了人。</p>
-    <p>实际做法是人给 agent 下诊断任务：准备好 prompt，里面写清楚检查清单和先验假设，再附上轨迹文件。比如 prompt 里可以写「重点看有没有重复 tool call、edit 占比是否过低、思考链是否在空转、有没有 reward hacking 的苗头」，agent 顺着线索去翻，有时候能翻出人一开始根本想不到的问题，查着查着发现坑在别处，反过来告诉人这里要注意。</p>
-    <p>我自己感觉，senior 和 junior 在这件事上的差距不在会不会用 agent，而在给 agent 的先验质量。领域熟的人知道该怀疑什么：loop 多半是 reward 没计价，timeout 多半是探索没预算，测试通过但实现是错的多半是 verifier 漏了。把这些写进 prompt，agent 就能精准执行；先验模糊，它就只能漫无目的地翻。人出方向和判断，agent 出执行和广度，先验越具体，agent 越不容易跑偏。</p>
-    <p>回头看，post-training 的瓶颈越来越不在跑得动 RL，而在知道模型在干什么。reward 崩之前发现 loop，刷分之前发现 hack，浪费算力之前发现冗余探索，这些是简历上写不出来、但聊起来能看出来的差距。会看数据的下一步，是会指挥 agent 看数据。我自己在 on-policy 蒸馏（TCoD）的研究里也一直在想这个问题：数据质量是看出来的，「看」的方式本身也在被重新定义。</p>
+    <h2 class="sec"><span class="num">7</span>Discussion：Limitations 与 Agent 协作</h2>
+    <p>当然，人工阅读 trajectory 也有明显的局限。</p>
+    <p>首先，人工分析具有一定的主观性。不同的人阅读同一条 trajectory，可能会关注不同的细节，也可能得出不同的判断。</p>
+    <p>其次，人工抽样很难覆盖所有长尾问题。即使检查了大量轨迹，也不能保证发现所有异常行为。因此，自动化 metric monitoring 仍然非常重要，它能够帮助我们持续关注整体训练状态，并在出现异常时触发进一步检查。</p>
+    <p>最近我也在思考，能不能让 agent 参与 trajectory analysis。</p>
+    <p>一种比较直接的方式，是由人给 agent 提供明确的诊断任务，同时附上相应的 trajectory 文件。例如，可以要求 agent 重点检查：</p>
+    <ul>
+      <li>是否存在重复的 tool calls；</li>
+      <li>Edit 操作是否真正带来了进展；</li>
+      <li>思考过程是否存在明显的重复和空转；</li>
+      <li>是否存在潜在的 reward hacking；</li>
+      <li>不同 checkpoint 之间，模型的行为模式发生了什么变化。</li>
+    </ul>
+    <p>在这种情况下，agent 可以帮助我们快速浏览大量轨迹，定位可疑的部分，并提供相应的证据。</p>
+    <p>不过，这种方式也有一个潜在问题：如果 prompt 中已经包含了明确的先验假设，agent 可能只会寻找我们预期看到的问题，而忽略其他没有被提前指定的异常。</p>
+    <p>因此，除了 hypothesis-driven audit，我认为也有必要保留 open-ended audit，让 agent 在没有预设具体 bad pattern 的情况下，主动比较不同 trajectory，寻找值得进一步检查的行为变化。</p>
+    <p>在这个过程中，我认为人的作用并没有消失。相反，领域经验仍然非常重要。</p>
+    <p>一个有经验的 RL researcher 通常能够根据训练现象快速提出一些值得验证的假设：例如，loop 是否与 reward 设计有关，timeout 是否来自无效探索，测试通过但实现错误是否意味着 verifier 存在漏洞。</p>
+    <p>这些经验可以帮助 agent 更有针对性地分析轨迹。但最终的归因仍然需要回到具体证据，而不是直接接受 agent 给出的解释。</p>
+    <p>我更倾向于把这种协作理解为：人负责提出问题、判断证据和决定下一步行动，agent 则帮助扩大检查范围、整理信息和发现潜在异常。</p>
+    <p>回过头来看，post-training 的挑战不仅在于如何运行 RL，也在于如何理解模型在训练过程中究竟发生了什么。</p>
+    <p>Reward 曲线告诉我们模型的表现，而 trajectory 让我们能够进一步观察模型的行为。无论是发现重复探索、定位 reward hacking，还是理解训练过程中的性能退化，这些细节都可能影响最终的训练效果。</p>
+    <p>而当模型和 agent 开始参与 trajectory analysis 本身时，我们也许能够进一步改变传统的训练诊断方式：从人工逐条阅读，逐渐走向人和 agent 协作的自动化分析流程。</p>
+    <p><strong>会看数据的下一步，是会指挥 agent 看数据。</strong></p>
+    <p>这也是我在 on-policy distillation（TCoD）等研究中一直关注的一个问题：数据质量不仅取决于数据本身，也取决于我们如何理解、分析和利用训练过程中产生的数据。</p>
   </section>
 {% endraw %}
