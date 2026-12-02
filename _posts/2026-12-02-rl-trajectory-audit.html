@@ -309,7 +309,7 @@ step 56: read src/a.py
     <p>当然，人工阅读 trajectory 也有明显的局限。</p>
     <p>首先，人工分析具有一定的主观性。不同的人阅读同一条 trajectory，可能会关注不同的细节，也可能得出不同的判断。</p>
     <p>其次，人工抽样很难覆盖所有长尾问题。即使检查了大量轨迹，也不能保证发现所有异常行为。因此，自动化 metric monitoring 仍然非常重要，它能够帮助我们持续关注整体训练状态，并在出现异常时触发进一步检查。</p>
-    <p>最近我也在思考，能不能让 agent 参与 trajectory analysis。</p>
+    <p>最近我也在思考，能不能让 agent 参与 trajectory analysis。（可能这也是一种 RSI 吧）</p>
     <p>一种比较直接的方式，是由人给 agent 提供明确的诊断任务，同时附上相应的 trajectory 文件。例如，可以要求 agent 重点检查：</p>
     <ul>
       <li>是否存在重复的 tool calls；</li>
