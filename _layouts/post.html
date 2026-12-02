@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>{{ page.title }}</title>
 <meta name="description" content="{{ page.description }}" />
+<link rel="stylesheet" href="/assets/css/main.css" />
 
 <script>
   MathJax = {
@@ -23,7 +24,13 @@
 
 <div id="progress-wrap"><div id="progress"></div></div>
 
-<nav class="side-toc" aria-label="目录"><ol></ol></nav>
+{% include masthead.html %}
+
+<div id="main" role="main">
+  <div class="sidebar sticky">{% include author-profile.html %}</div>
+
+  <article class="page">
+    <div class="page__inner-wrap">
 
 <header class="post-head">
   <a class="back-home" href="/blog/">← 所有文章</a>
@@ -51,16 +58,17 @@
 
 </div>
 
+    </div>
+  </article>
+</div>
+
 <script>
   // ---- auto build TOC from sections ----
   (function () {
     var secs = Array.prototype.slice.call(document.querySelectorAll('.wrap section[id]'));
     var cardOl = document.querySelector('.toc-card ol');
-    var sideOl = document.querySelector('.side-toc ol');
-    var sideNav = document.querySelector('.side-toc');
-    if (!secs.length) {
-      if (sideNav) sideNav.style.display = 'none';
-      var card = document.querySelector('.toc-card');
+    var card = document.querySelector('.toc-card');
+    if (!secs.length || !cardOl) {
       if (card) card.style.display = 'none';
       return;
     }
@@ -79,31 +87,7 @@
       a.innerHTML = (num !== '' ? '<span class="n">' + num + '</span>' : '') + titleText;
       li.appendChild(a);
       cardOl.appendChild(li);
-
-      var sli = document.createElement('li');
-      var sa = document.createElement('a');
-      sa.href = '#' + id;
-      sa.textContent = (num !== '' ? num + ' · ' : '') + titleText;
-      sli.appendChild(sa);
-      sideOl.appendChild(sli);
     });
-
-    // ---- scroll-spy ----
-    var sideLinks = Array.prototype.slice.call(document.querySelectorAll('.side-toc a'));
-    if (sideLinks.length) {
-      var byId = {};
-      sideLinks.forEach(function (a) { byId[a.getAttribute('href').slice(1)] = a; });
-      var observer = new IntersectionObserver(function (entries) {
-        entries.forEach(function (e) {
-          if (e.isIntersecting) {
-            sideLinks.forEach(function (a) { a.classList.remove('active'); });
-            var active = byId[e.target.id];
-            if (active) active.classList.add('active');
-          }
-        });
-      }, { rootMargin: '-15% 0px -75% 0px', threshold: 0 });
-      secs.forEach(function (s) { observer.observe(s); });
-    }
   })();
 
   // ---- reading progress ----
@@ -117,6 +101,7 @@
   document.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
 </script>
+<script src="/assets/js/main.min.js"></script>
 
 </body>
 </html>

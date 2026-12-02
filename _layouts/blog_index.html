@@ -5,11 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>{{ page.title | default: "Blog" }} · {{ site.title }}</title>
 <meta name="description" content="{{ page.description }}" />
+<link rel="stylesheet" href="/assets/css/main.css" />
 {% include blog-style.html %}
 </head>
 <body>
 
 <div id="progress-wrap"><div id="progress"></div></div>
+
+{% include masthead.html %}
+
+<div id="main" role="main">
+  <div class="sidebar sticky">{% include author-profile.html %}</div>
+
+  <article class="page">
+    <div class="page__inner-wrap">
 
 <header class="post-head">
   <a class="back-home" href="/#about-me">← 返回主页</a>
@@ -36,6 +45,10 @@
   {% if site.posts.size == 0 %}<p style="color:var(--muted);">还没有文章。</p>{% endif %}
 </div>
 
+    </div>
+  </article>
+</div>
+
 <script>
   var progress = document.getElementById('progress');
   function onScroll() {
@@ -47,6 +60,7 @@
   document.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
 </script>
+<script src="/assets/js/main.min.js"></script>
 
 </body>
 </html>
