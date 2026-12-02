@@ -5,19 +5,19 @@
   <g>
     <rect x="30" y="70" width="155" height="64" rx="10" fill="#e4f3f0" stroke="#0f7d72" stroke-width="1.5"/>
     <text x="107" y="94" text-anchor="middle" font-size="14" font-weight="700" fill="#1b1d1e">① Search</text>
-    <text x="107" y="116" text-anchor="middle" font-size="11.5" fill="#69747d">localization · grep · read · git log</text>
+    <text x="107" y="116" text-anchor="middle" font-size="10" fill="#69747d">localization · grep · read</text>
 
     <rect x="205" y="70" width="155" height="64" rx="10" fill="#e4f3f0" stroke="#0f7d72" stroke-width="1.5"/>
     <text x="282" y="94" text-anchor="middle" font-size="14" font-weight="700" fill="#1b1d1e">② Planning</text>
-    <text x="282" y="116" text-anchor="middle" font-size="11.5" fill="#69747d">decompose · hypothesize · plan</text>
+    <text x="282" y="116" text-anchor="middle" font-size="10" fill="#69747d">decompose · hypothesize</text>
 
     <rect x="380" y="70" width="155" height="64" rx="10" fill="#e4f3f0" stroke="#0f7d72" stroke-width="1.5"/>
     <text x="457" y="94" text-anchor="middle" font-size="14" font-weight="700" fill="#1b1d1e">③ Execution</text>
-    <text x="457" y="116" text-anchor="middle" font-size="11.5" fill="#69747d">edit · tool calls</text>
+    <text x="457" y="116" text-anchor="middle" font-size="10" fill="#69747d">edit · tool calls · run</text>
 
     <rect x="555" y="70" width="135" height="64" rx="10" fill="#e4f3f0" stroke="#0f7d72" stroke-width="1.5"/>
     <text x="622" y="94" text-anchor="middle" font-size="14" font-weight="700" fill="#1b1d1e">④ Verification</text>
-    <text x="622" y="116" text-anchor="middle" font-size="11.5" fill="#69747d">run tests · self-check</text>
+    <text x="622" y="116" text-anchor="middle" font-size="10" fill="#69747d">run tests · self-check</text>
   </g>
   <path d="M185 102 L203 102" stroke="#9aa6ad" stroke-width="1.8"/>
   <path d="M360 102 L378 102" stroke="#9aa6ad" stroke-width="1.8"/>
@@ -27,12 +27,12 @@
 
   <text x="360" y="176" text-anchor="middle" font-size="13" font-weight="700" fill="#c9742a">每个阶段的典型 bad pattern</text>
 
-  <g font-size="12.5" fill="#1b1d1e">
+  <g font-size="12" fill="#1b1d1e">
     <rect x="30" y="192" width="155" height="118" rx="10" fill="#f6f8f8" stroke="#d8dedd" stroke-width="1.2"/>
     <text x="42" y="214">· 搜索没有明确目标</text>
     <text x="42" y="234">· 不利用已有信息</text>
     <text x="42" y="254">· 重复相似搜索</text>
-    <text x="42" y="274" fill="#c9742a">→ 耗尽 token / runtime</text>
+    <text x="42" y="274" fill="#c9742a">→ 耗尽 token/runtime</text>
     <text x="42" y="294" fill="#c9742a">→ timeout error</text>
 
     <rect x="205" y="192" width="155" height="118" rx="10" fill="#f6f8f8" stroke="#d8dedd" stroke-width="1.2"/>
