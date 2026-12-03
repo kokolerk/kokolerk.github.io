@@ -32,6 +32,7 @@
 
   <ul class="post-list">
   {% for post in site.posts %}
+    {% unless post.lang == 'en' %}
     <li class="post-item">
       <span class="post-date">{{ post.date | date: "%Y-%m-%d" }}</span>
       <a class="post-title" href="{{ post.url }}">{{ post.title }}</a>
@@ -39,6 +40,7 @@
       {% if post.lede %}<div class="post-summary">{{ post.lede | strip_html | truncate: 96 }}</div>
       {% elsif post.description %}<div class="post-summary">{{ post.description | truncate: 96 }}</div>{% endif %}
     </li>
+    {% endunless %}
   {% endfor %}
   </ul>
 

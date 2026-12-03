@@ -3,10 +3,12 @@ layout: post
 title: "RL Training Notes (1): A Practical Guide to Reading Trajectories"
 date: 2026-12-02
 permalink: /blog/rl-trajectory-audit/
+lang: zh
 eyebrow: "RL Post-Training · Notes"
 tags: [强化学习, RL, 轨迹审计, Post-Training, Agent]
 lede: "RL 训练中，阅读轨迹是最容易被低估的日常工作之一。指标告诉我们模型何时出现异常，轨迹帮助我们理解问题出在哪里；而随着 agent 的发展，我们也正在从自己读轨迹，走向指挥 agent 分析轨迹。"
 description: "从基模公司实习实践出发：RL post-training 里如何通过指标监控与轨迹审计发现模型的异常行为，如何从轨迹归因到数据/verifier 问题，以及 agent 辅助审计的实践。"
+lang_alt_url: /blog/rl-trajectory-audit/en/
 ---
 {% raw %}
   <p>RL 训练中，一个容易被低估但又非常重要的日常工作，就是阅读训练轨迹（trajectories）。训练指标可以告诉我们模型的表现发生了什么变化，但很难解释这些变化背后的原因。模型为什么不再提升？为什么 reward 突然下降？为什么 reward 持续上涨，模型的实际行为却越来越低效？</p>

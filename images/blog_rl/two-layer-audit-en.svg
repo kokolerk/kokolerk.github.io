@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 330" font-family="-apple-system, 'Segoe UI', Roboto, sans-serif">
+  <rect width="720" height="330" rx="14" fill="#ffffff"/>
+  <text x="360" y="32" text-anchor="middle" font-size="16" font-weight="700" fill="#1b1d1e">Two-level audit: metrics decide when to look, trajectories reveal what happened</text>
+
+  <rect x="60" y="60" width="600" height="120" rx="12" fill="#f6f8f8" stroke="#d8dedd" stroke-width="1.5"/>
+  <text x="80" y="88" font-size="14.5" font-weight="700" fill="#0f7d72">Layer 1 · Metric monitoring (automated, always on)</text>
+  <g font-size="13" fill="#1b1d1e">
+    <rect x="80" y="102" width="130" height="34" rx="8" fill="#e4f3f0" stroke="#0f7d72" stroke-width="1.2"/>
+    <text x="145" y="124" text-anchor="middle">token length</text>
+    <rect x="222" y="102" width="110" height="34" rx="8" fill="#e4f3f0" stroke="#0f7d72" stroke-width="1.2"/>
+    <text x="277" y="124" text-anchor="middle">reward curve</text>
+    <rect x="344" y="102" width="120" height="34" rx="8" fill="#e4f3f0" stroke="#0f7d72" stroke-width="1.2"/>
+    <text x="404" y="124" text-anchor="middle">error rate</text>
+    <rect x="476" y="102" width="140" height="34" rx="8" fill="#e4f3f0" stroke="#0f7d72" stroke-width="1.2"/>
+    <text x="546" y="124" text-anchor="middle">thinking ratio</text>
+  </g>
+  <text x="360" y="162" text-anchor="middle" font-size="12.5" fill="#69747d">Output: a "health" curve — it can only say "something may be wrong", never "what is wrong"</text>
+
+  <path d="M360 184 L360 214" fill="none" stroke="#9aa6ad" stroke-width="2"/>
+  <polygon points="360,220 355,210 365,210" fill="#9aa6ad"/>
+  <rect x="60" y="220" width="600" height="30" rx="15" fill="#c9742a"/>
+  <text x="360" y="240" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">Trigger: anomalies / trend spot-checks — prioritize errors and overlong trajectories</text>
+
+  <rect x="60" y="262" width="600" height="56" rx="12" fill="#ffffff" stroke="#0f7d72" stroke-width="1.8"/>
+  <text x="80" y="286" font-size="14.5" font-weight="700" fill="#0f7d72">Layer 2 · Trajectory audit (human / agent-assisted)</text>
+  <text x="80" y="306" font-size="12.5" fill="#69747d">Output: root-cause attribution — weak model, or environment / verifier / prompt?</text>
+</svg>

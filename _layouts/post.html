@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="{{ page.lang | default: 'zh' }}">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -33,12 +33,13 @@
     <div class="page__inner-wrap">
 
 <header class="post-head">
-  <a class="back-home" href="/blog/">← 所有文章</a>
+  <a class="back-home" href="/blog/">{% if page.lang == 'en' %}← All posts{% else %}← 所有文章{% endif %}</a>
   {% if page.eyebrow %}<div class="eyebrow">{{ page.eyebrow }}</div>{% endif %}
   <h1 class="title">{{ page.title }}</h1>
   {% if page.lede %}<p class="lede">{{ page.lede }}</p>{% endif %}
   <div class="meta">
-    <span>{{ page.date | date: "%Y 年 %-m 月" }}</span>
+    <span>{% if page.lang == 'en' %}{{ page.date | date: "%B %Y" }}{% else %}{{ page.date | date: "%Y 年 %-m 月" }}{% endif %}</span>
+    {% if page.lang_alt_url %}{% assign zh_url = page.url %}{% assign en_url = page.lang_alt_url %}{% if page.lang == 'en' %}{% assign zh_url = page.lang_alt_url %}{% assign en_url = page.url %}{% endif %}<span class="lang-switch"><a class="{% unless page.lang == 'en' %}active{% endunless %}" href="{{ zh_url }}">中文</a><span class="sep">·</span><a class="{% if page.lang == 'en' %}active{% endif %}" href="{{ en_url }}">English</a></span>{% endif %}
     {% if page.tags %}<span class="tags">{% for t in page.tags %}<span class="tag">{{ t }}</span>{% endfor %}</span>{% endif %}
   </div>
 </header>
@@ -50,7 +51,7 @@
   {% if page.hero_caption %}<p style="text-align:center;font-size:13.5px;color:var(--muted);margin-top:10px;">{{ page.hero_caption }}</p>{% endif %}
   {% endif %}
 
-  <div class="toc-card"><h2>目录</h2><ol></ol></div>
+  <div class="toc-card"><h2>{% if page.lang == 'en' %}Contents{% else %}目录{% endif %}</h2><ol></ol></div>
 
   <hr class="div" />
 
