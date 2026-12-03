@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 380" font-family="-apple-system, 'Segoe UI', Roboto, sans-serif">
+  <rect width="720" height="380" rx="14" fill="#ffffff"/>
+  <text x="360" y="36" text-anchor="middle" font-size="16" font-weight="700" fill="#1b1d1e">From SFT data to RL task pool: a five-gate funnel</text>
+
+  <rect x="40" y="80" width="210" height="220" rx="12" fill="#f6f8f8" stroke="#d8dedd" stroke-width="1.5"/>
+  <text x="145" y="130" text-anchor="middle" font-size="15" font-weight="700" fill="#1b1d1e">SFT dataset</text>
+  <text x="145" y="158" text-anchor="middle" font-size="12" fill="#69747d">T-scale tokens</text>
+  <text x="145" y="180" text-anchor="middle" font-size="12" fill="#69747d">task + reference</text>
+  <text x="145" y="202" text-anchor="middle" font-size="12" fill="#69747d">solution pairs</text>
+  <text x="145" y="232" text-anchor="middle" font-size="11.5" fill="#9aa6ad">built for imitation,</text>
+  <text x="145" y="250" text-anchor="middle" font-size="11.5" fill="#9aa6ad">not designed for RL</text>
+
+  <path d="M255 190 L298 190" fill="none" stroke="#9aa6ad" stroke-width="2"/>
+  <polygon points="304,190 294,185 294,195" fill="#9aa6ad"/>
+
+  <rect x="310" y="80" width="230" height="220" rx="12" fill="#f6f8f8" stroke="#d8dedd" stroke-width="1.5"/>
+  <text x="425" y="112" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f7d72">Five selection gates</text>
+  <g font-size="11.5" fill="#1b1d1e">
+    <circle cx="330" cy="142" r="4" fill="#0f7d72"/>
+    <text x="344" y="146">① task valid &amp; executable</text>
+    <circle cx="330" cy="170" r="4" fill="#0f7d72"/>
+    <text x="344" y="174">② verifier covers success</text>
+    <circle cx="330" cy="198" r="4" fill="#0f7d72"/>
+    <text x="344" y="202">③ fresh, not memorized</text>
+    <circle cx="330" cy="226" r="4" fill="#0f7d72"/>
+    <text x="344" y="230">④ challenging &amp; diverse</text>
+    <circle cx="330" cy="254" r="4" fill="#0f7d72"/>
+    <text x="344" y="258">⑤ human audit + OOD check</text>
+  </g>
+  <text x="425" y="286" text-anchor="middle" font-size="11.5" fill="#c9742a" font-weight="600">strict filtering keeps ~1–2%</text>
+
+  <path d="M545 190 L588 190" fill="none" stroke="#9aa6ad" stroke-width="2"/>
+  <polygon points="594,190 584,185 584,195" fill="#9aa6ad"/>
+
+  <polygon points="610,110 690,110 668,268 632,268" fill="#e4f3f0" stroke="#0f7d72" stroke-width="1.5"/>
+  <text x="650" y="330" text-anchor="middle" font-size="13" font-weight="700" fill="#0f7d72">RL task pool</text>
+  <text x="650" y="350" text-anchor="middle" font-size="12" fill="#69747d">≈ 1%–2%</text>
+
+  <text x="360" y="370" text-anchor="middle" font-size="11.5" fill="#9aa6ad">Each gate drops a batch — validity → verifier → freshness → difficulty → human review</text>
+</svg>

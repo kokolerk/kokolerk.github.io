@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 400" font-family="-apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif">
+  <rect width="720" height="400" rx="14" fill="#ffffff"/>
+  <text x="360" y="36" text-anchor="middle" font-size="16.5" font-weight="700" fill="#1b1d1e">Dynamic Curriculum Sampling：采样分布跟着 policy 演化</text>
+
+  <rect x="50" y="140" width="180" height="90" rx="12" fill="#e4f3f0" stroke="#0f7d72" stroke-width="1.8"/>
+  <text x="140" y="172" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1b1d1e">当前 policy π</text>
+  <text x="140" y="196" text-anchor="middle" font-size="10.5" fill="#69747d">持续被 RL 更新</text>
+
+  <path d="M235 185 L278 185" fill="none" stroke="#9aa6ad" stroke-width="2"/>
+  <polygon points="284,185 274,180 274,190" fill="#9aa6ad"/>
+
+  <rect x="290" y="140" width="200" height="90" rx="12" fill="#f6f8f8" stroke="#d8dedd" stroke-width="1.5"/>
+  <text x="390" y="168" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1d1e">每个 task rollout ×8</text>
+  <text x="390" y="192" text-anchor="middle" font-size="10.5" fill="#69747d">得到 k/8 成功率与组内差异</text>
+  <text x="390" y="212" text-anchor="middle" font-size="10.5" fill="#69747d">（CISPO 需要组内相对信号）</text>
+
+  <path d="M495 185 L538 185" fill="none" stroke="#9aa6ad" stroke-width="2"/>
+  <polygon points="544,185 534,180 534,190" fill="#9aa6ad"/>
+
+  <rect x="550" y="140" width="150" height="90" rx="12" fill="#fdf3ea" stroke="#c9742a" stroke-width="1.8"/>
+  <text x="625" y="164" text-anchor="middle" font-size="12.5" font-weight="700" fill="#c9742a">调整 task 采样权重</text>
+  <text x="625" y="188" text-anchor="middle" font-size="10" fill="#1b1d1e">8/8 → 降频</text>
+  <text x="625" y="204" text-anchor="middle" font-size="10" fill="#1b1d1e">0/8 → 降频·留 retry</text>
+  <text x="625" y="220" text-anchor="middle" font-size="10" fill="#1b1d1e">mixed → 保持</text>
+
+  <path d="M625 232 L625 320 L140 320 L140 234" fill="none" stroke="#9aa6ad" stroke-width="2"/>
+  <polygon points="140,226 135,236 145,236" fill="#9aa6ad"/>
+
+  <text x="360" y="352" text-anchor="middle" font-size="12" fill="#69747d">下一轮训练分布随 policy 重新分配，而不是钉死在初始筛选结果上</text>
+</svg>

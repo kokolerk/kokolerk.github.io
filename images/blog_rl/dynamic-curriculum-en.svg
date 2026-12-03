@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 400" font-family="-apple-system, 'Segoe UI', Roboto, sans-serif">
+  <rect width="720" height="400" rx="14" fill="#ffffff"/>
+  <text x="360" y="36" text-anchor="middle" font-size="15" font-weight="700" fill="#1b1d1e">Dynamic Curriculum Sampling: the distribution follows the policy</text>
+
+  <rect x="50" y="140" width="180" height="90" rx="12" fill="#e4f3f0" stroke="#0f7d72" stroke-width="1.8"/>
+  <text x="140" y="172" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1b1d1e">policy π</text>
+  <text x="140" y="196" text-anchor="middle" font-size="10.5" fill="#69747d">keeps improving</text>
+
+  <path d="M235 185 L278 185" fill="none" stroke="#9aa6ad" stroke-width="2"/>
+  <polygon points="284,185 274,180 274,190" fill="#9aa6ad"/>
+
+  <rect x="290" y="140" width="200" height="90" rx="12" fill="#f6f8f8" stroke="#d8dedd" stroke-width="1.5"/>
+  <text x="390" y="166" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1d1e">8 rollouts per task</text>
+  <text x="390" y="190" text-anchor="middle" font-size="10.5" fill="#69747d">observe k/8 pass rate</text>
+  <text x="390" y="210" text-anchor="middle" font-size="10.5" fill="#69747d">within-group signal needed</text>
+
+  <path d="M495 185 L538 185" fill="none" stroke="#9aa6ad" stroke-width="2"/>
+  <polygon points="544,185 534,180 534,190" fill="#9aa6ad"/>
+
+  <rect x="550" y="140" width="150" height="90" rx="12" fill="#fdf3ea" stroke="#c9742a" stroke-width="1.8"/>
+  <text x="625" y="162" text-anchor="middle" font-size="12" font-weight="700" fill="#c9742a">adjust task weights</text>
+  <text x="625" y="186" text-anchor="middle" font-size="10" fill="#1b1d1e">8/8 → downsample</text>
+  <text x="625" y="202" text-anchor="middle" font-size="10" fill="#1b1d1e">0/8 → downsample·retry</text>
+  <text x="625" y="218" text-anchor="middle" font-size="10" fill="#1b1d1e">mixed → keep</text>
+
+  <path d="M625 232 L625 320 L140 320 L140 234" fill="none" stroke="#9aa6ad" stroke-width="2"/>
+  <polygon points="140,226 135,236 145,236" fill="#9aa6ad"/>
+
+  <text x="360" y="352" text-anchor="middle" font-size="12" fill="#69747d">each round reallocates rollout compute across tasks as the policy evolves</text>
+</svg>

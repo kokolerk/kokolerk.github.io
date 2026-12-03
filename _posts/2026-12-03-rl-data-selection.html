@@ -1,0 +1,132 @@
+---
+layout: post
+title: "RL Training Notes (2): From SFT to RL — Data Selection and Adaptive Sampling"
+date: 2026-12-03
+permalink: /blog/rl-data-selection/
+lang: zh
+eyebrow: "RL Post-Training · Notes"
+tags: [强化学习, RL, 数据工程, Post-Training, Agent]
+lede: "从有限的 SFT 数据中寻找有价值的 RL 任务，并让采样分布跟着 policy 一起变化。"
+description: "从 SFT 数据中筛选 RL 任务的实践：五个筛选维度、k/8 成功率分布为什么会失衡、CISPO 下 0/8 与 8/8 的区别，以及 Dynamic Curriculum Sampling 如何让训练分布随 policy 演化。"
+lang_alt_url: /blog/rl-data-selection/en/
+---
+{% raw %}
+  <p>理想情况下，agentic RL 训练应该使用专门设计的任务：任务本身有真实意义，也有足够的挑战；同时还要配套可交互的环境和可靠的 verifier。但在实际训练中，这样的数据始终不够用。尤其是 agentic 场景，准备一道题、提供一个标准答案远远不够。还需要搭建环境、定义成功标准，并确保评估机制能够准确判断 agent 是否真正完成了任务。</p>
+  <p>因此，当专门为 RL 构造的数据供给跟不上时，一个很自然的选择就是从已有的 SFT 数据中寻找可以复用的任务。</p>
+  <p>不过，这里有一个容易被忽略的区别：<strong>SFT 和 RL 对数据的需求并不相同。</strong>SFT 更看重规模和 task diversity，希望尽可能覆盖不同的任务类型和能力维度，数据规模可以达到 T 级别的 token。相比之下，RL 更依赖任务本身的质量和难度。几千个精心设计、具有挑战性且 verifier 可靠的任务，有时就比海量普通任务更有训练价值。</p>
+  <p>换句话说，好的 SFT 数据不一定是好的 RL 数据。真正需要解决的问题，不只是从现有数据中挑出一批任务，而是判断哪些任务能够为当前的 RL 训练提供有效的学习信号。这篇文章记录的就是这方面的一些实践：如何筛选 SFT 数据、为什么静态筛选仍然不够，以及如何让 task sampling 随着 policy 的变化而调整。</p>
+
+  <hr class="div" />
+
+  <section id="sec-1">
+    <h2 class="sec"><span class="num">1</span>当高质量 RL 数据并不充足时</h2>
+    <p>先看一个 RL 任务需要具备什么条件。</p>
+    <p>对于 RLVR，一个可用的任务至少需要有清晰的指令、可执行的环境，以及能够判断任务是否完成的 verifier。对于 coding agent，很多时候可以通过运行测试来验证结果；但在更复杂的 agentic 场景中，任务可能涉及多轮交互、工具调用和环境状态变化，验证任务是否真正完成本身就是一项工程工作。</p>
+    <p>这也是为什么高质量 RL 数据很难简单地通过收集现成题目获得。SFT 数据通常以「任务 + 参考解」的形式存在，适合用来教模型如何完成任务，但这并不意味着它天然适合直接用于 RL rollout。参考答案正确，不代表任务有足够的挑战；任务本身有意思，也不代表能够可靠地判断模型是否做对了。</p>
+    <p>所以，复用 SFT 数据并不是简单地把原来的训练样本拿来跑一遍 rollout，而是需要重新审视每个任务是否满足 RL 训练的要求。</p>
+    <p>在实践中，严格筛选之后，最终能够留下来的数据大约只有 <strong>1%–2%</strong>。这个比例当然不是一个普遍规律，但它至少说明了一件事：从 SFT 数据中找到真正可用的 RL 任务，筛选过程往往比预想中严格得多。</p>
+  </section>
+
+  <hr class="div" />
+
+  <section id="sec-2">
+    <h2 class="sec"><span class="num">2</span>如何筛：五个维度，一个漏斗</h2>
+    <p>那么，具体应该怎么判断一个 SFT task 是否适合 RL？</p>
+    <p>主要从五个维度检查：</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>维度</th><th>具体检查</th><th>典型问题</th></tr></thead>
+        <tbody>
+          <tr><td>任务有效性</td><td>指令是否清晰、目标是否明确、任务能否在目标环境中执行</td><td>指令模糊、依赖不可用资源，或者任务本身存在 bug</td></tr>
+          <tr><td>verifier 可靠性</td><td>verifier 覆盖是否充分，reward 能否真正区分任务完成与否</td><td>agent 找到骗过 verifier、但实际上没有完成任务的 shortcut</td></tr>
+          <tr><td>数据新鲜度</td><td>模型是否可能在预训练或之前的训练中见过原题和答案</td><td>公开 repo 或常见 benchmark 题目，rollout 成功可能来自记忆，而非真正解题</td></tr>
+          <tr><td>难度与覆盖</td><td>是否具有足够挑战性，是否覆盖不同能力维度和难度层次</td><td>大量相似的简单任务堆在一起，数据量看起来很大，实际提供的训练信号却有限</td></tr>
+          <tr><td>人工抽查与下游验证</td><td>阅读 task、抽查 trajectory，并通过训练观察模型是否真正提升、能否泛化到 OOD</td><td>只看静态数据指标，忽略实际训练效果和分布层面的问题</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>其中，verifier 可靠性和数据新鲜度尤其值得注意。</p>
+    <p>对于 agent 来说，它优化的直接目标是获得 reward，而不一定是以预期的方式完成任务。如果 verifier 覆盖不充分，agent 就可能找到一些看似拿到 reward、实际上却绕开了任务本身的解法。另一个问题是数据污染：如果模型已经见过公开 repo 中的题目或答案，那么 rollout 成功并不能说明它真正具备解决这类问题的能力。</p>
+    <p>除了自动检查，还需要人工阅读任务和抽查 trajectory。很多问题单看数据本身并不明显，只有看模型实际怎么做，才能判断任务是否合理、verifier 是否可靠。最终还需要通过下游训练验证：这些任务是否真的带来了能力提升，尤其是在 OOD evaluation 上是否有效。</p>
+    <p>整个筛选过程可以理解为一个漏斗：</p>
+    <figure>
+      <img src="/images/blog_rl/sft-to-rl-funnel.svg" alt="SFT 数据到 RL task pool 的筛选漏斗" />
+      <figcaption>从 SFT 数据到 RL task pool：每一层筛选都会淘汰一部分任务，最终留下的往往只有百分之一二。</figcaption>
+    </figure>
+    <p>不过，筛选解决的主要是单个任务是否合格的问题。即使每个留下来的 task 都没有明显问题，也不代表它们组合起来就是一个适合训练的 task pool。尤其当真正开始 rollout，就会发现：<strong>任务本身的质量过关，只是第一步；整个 task pool 的难度分布同样会影响训练。</strong></p>
+  </section>
+
+  <hr class="div" />
+
+  <section id="sec-3">
+    <h2 class="sec"><span class="num">3</span>为什么静态筛选还不够：k/8 里的两个 8</h2>
+    <p>为了观察 task pool 的实际难度，训练中对每个 task 固定进行 8 次 rollout，并用成功次数 k/8 记录当前 policy 在这个任务上的表现。</p>
+    <p>这里还涉及一个和训练算法有关的细节。训练中使用 CISPO，并采用组内相对学习信号。对于同一个 task，如果 8 次 rollout 的结果完全相同，组内就没有可用的相对差异。因此，<strong>0/8 和 8/8 这两类任务都会在进入 trainer 之前被过滤掉。</strong></p>
+    <p>但它们虽然都无法在当前这组 rollout 中提供有效的学习信号，背后的原因却完全不同：</p>
+    <ul>
+      <li><strong>8/8：</strong>policy 很可能已经掌握了这个任务。继续反复采样，能够带来的边际收益通常很低。</li>
+      <li><strong>0/8：</strong>任务可能暂时超出了当前 policy 的能力，但不代表它没有价值。随着模型变强，它之后仍然可能变得可解。</li>
+      <li><strong>2/8–4/8：</strong>rollout 有成功也有失败，组内存在结果差异，通常能够提供比较有价值的学习信号。</li>
+    </ul>
+    <p>从筛选后的 task pool 来看，可以发现一个比较明显的现象：高成功率任务相对较多，而真正有挑战性的 coding task 本来就比较稀缺，经过筛选之后就更少了。结果就是，任务难度分布容易向相对简单的一侧集中，真正处于中间学习区间的任务反而成了少数。</p>
+    <figure>
+      <img src="/images/blog_rl/pass-rate-distribution.svg" alt="筛选后 task pool 的 k/8 成功率分布" />
+      <figcaption>筛选后的 k/8 分布：0/8 和 8/8 因为组内没有相对学习信号而无法进入 trainer，剩余任务又偏向较高成功率。</figcaption>
+    </figure>
+    <p>当然，这里还有一个需要小心解释的地方：<strong>observed success rate 不等于 true task difficulty。</strong>一个任务出现 2/8 或 4/8 的混合结果，并不一定意味着它恰好处于合适的难度区间。环境不稳定、verifier 存在缺陷，都可能导致同一个任务的 rollout 结果时好时坏。因此，不能仅凭成功率就把任务难度和学习价值画上等号。</p>
+    <p>比初始分布偏斜更麻烦的是，task 的成功率并不是固定的。随着 policy 不断变强，原本处于 2/8–4/8 的任务可能逐渐变成 8/8。换句话说，<strong>一个任务在训练早期有价值，不代表它在训练后期仍然有相同的价值。</strong></p>
+    <p>如果始终按照最初筛选出来的 task pool 均匀采样，那么模型已经掌握的任务就会占据越来越多的 rollout 预算。对于 agentic RL，这个问题尤其明显：一次 rollout 可能需要几十分钟甚至几小时，而一次 trainer update 可能只需要几十秒到几分钟。把大量推理计算花在已经能够稳定完成的任务上，代价并不小。</p>
+    <p>这意味着，静态筛选只能给出一个相对合理的初始 task pool，却无法保证它在整个训练过程中始终适合当前的 policy。既然任务的学习价值会随模型能力变化，那么采样策略也应该随之调整。</p>
+  </section>
+
+  <hr class="div" />
+
+  <section id="sec-4">
+    <h2 class="sec"><span class="num">4</span>Dynamic Curriculum Sampling：让分布跟着 policy 走</h2>
+    <p>基于上面的观察，一个自然的尝试是动态调整 task-level sampling weight，而不是在筛选完成之后就固定整个训练分布。</p>
+    <p>思路其实很直接：对于当前的 policy，一个任务能否提供有效的学习信号，会随着训练进展而变化。因此，需要根据近期 rollout 的结果，持续调整不同任务被采样的频率。</p>
+    <p>具体来说，每个 task 仍然固定进行 8 次 rollout，再根据最近的 k/8 结果调整采样权重：</p>
+    <ul>
+      <li><strong>8/8：</strong>降低采样频率。模型已经能够稳定完成的任务，不需要继续占用大量 rollout 预算。</li>
+      <li><strong>0/8：</strong>同样降低采样频率，但保留之后重新采样的机会。当前做不出来，不代表模型以后也做不出来。</li>
+      <li><strong>混合结果：</strong>保持正常采样。这类任务目前仍然能够提供组内相对学习信号。</li>
+    </ul>
+    <p>这里的重点不是简单地优先采样困难任务，而是让训练计算更多地分配给那些在当前阶段仍然能够提供有效学习信号的任务。对于已经掌握的任务，减少重复投入；对于暂时无法解决的任务，也不永久放弃，而是留出重新评估的机会。</p>
+    <figure>
+      <img src="/images/blog_rl/dynamic-curriculum.svg" alt="Dynamic Curriculum Sampling 闭环：rollout 表现反馈调整采样权重" />
+      <figcaption>Dynamic Curriculum Sampling：根据 rollout 结果更新 task 权重，让训练分布随 policy 演化，而不是固定在最初的筛选结果上。</figcaption>
+    </figure>
+    <p>和 uniform task sampling 相比，动态采样带来了更好的 training reward 和 evaluation performance，training loss 也更低了。一个可能的解释是，动态采样让模型在训练过程中接触到更多当前仍然具有学习价值的任务。不过，这只是对现象的一种解释，还不能据此认定二者之间存在直接的因果关系。</p>
+    <p>另一个比较有意思的现象出现在 evaluation 阶段：平均 rollout length 减少了约 <strong>50%</strong>。由于没有在 reward 或 loss 中加入任何 token penalty，这并不是通过显式惩罚长轨迹得到的结果。一种可能的解释是，模型减少了重复尝试、无效 tool calls 和循环行为，因而能够用更短的轨迹完成任务。如果这一解释成立，那么动态调整训练分布带来的收益，就不只是完成更多任务，也可能体现在更高效的解题行为上。当然，这一点还需要进一步的诊断来确认。</p>
+  </section>
+
+  <hr class="div" />
+
+  <section id="sec-5">
+    <h2 class="sec"><span class="num">5</span>Beyond Filtering：把高质量 RL 数据建出来</h2>
+    <p>到这里，已经从现有 SFT 数据中筛选出了一批 RL tasks，又通过动态采样让它们更好地适应训练中的 policy。这样确实能够提高现有数据的利用效率，但它并没有解决最初的问题：高质量 RL 数据本身仍然不够。</p>
+    <p>Filtering 和 sampling 都是在已有数据上做文章，它们的上限最终还是受到原始数据的限制。如果某些能力维度在数据源中本来就缺失，或者缺少足够有挑战性的任务，那么无论筛选和采样策略设计得多好，都不可能凭空补出这些任务。</p>
+    <p>所以，从长期来看，仍需要直接投入资源建设 RL-native 数据，而不是一直依赖从 SFT 数据中筛选。比如，从金融等专业领域获取有真实业务背景、能够定义明确验证标准的任务；系统性地构造 coding 和 agentic tasks；并投入足够的人力进行任务设计、人工审核、环境和 verifier 建设。</p>
+    <p>这也意味着，数据建设不能只追求样本数量。真正需要的是一批能够覆盖不同能力维度、具有合理难度，并且在模型能力不断提升之后仍然能够持续提供有效学习信号的任务。<strong>未来 RL 数据建设的方向应该是 quality-driven，而不只是 quantity-driven。</strong></p>
+    <p>更好的筛选和采样，能让手头已有的数据被更充分地利用；但要真正提升模型能力的上限，最终还是得回到数据源头，把高质量的任务建设起来。</p>
+  </section>
+
+  <hr class="div" />
+
+  <section id="sec-6">
+    <h2 class="sec"><span class="num">6</span>Insight：数据筛选是手段，学习信号才是目的</h2>
+    <p>回头看这套工作，有三个比较直接的体会。</p>
+    <ol>
+      <li>好的 SFT 数据不一定是好的 RL 数据。单个任务需要经过严格的质量检查，整个 task pool 的分布也同样重要。</li>
+      <li>静态筛选只能提供一个初始分布。随着 policy 变强，任务的成功率和学习价值都会发生变化，采样策略也需要根据 rollout 结果动态调整。</li>
+      <li>筛选和采样终究只是过渡方案。想要持续提升 agentic model 的能力上限，还是需要从源头建设高质量 RL tasks。</li>
+    </ol>
+    <p>再往远一点看，我觉得高质量 RL 数据真正的瓶颈可能不只是工程，而是领域知识。</p>
+    <p>金融风控、法律合规、科研实验、工业控制等垂直场景，都有大量值得模型学习的真实问题。但什么样的问题足够有挑战、什么样的结果才算合理、什么情况下应该给 reward，这些判断往往离不开领域专家。专家不仅需要提出任务，还需要定义 reward 和专业验收标准。高质量 RL 数据的源头，最终还是来自这些真实的领域知识。</p>
+    <p>在这条链路中，post-training researcher 扮演的是连接领域任务与模型训练的中间层。领域专家负责提出问题、设计任务和定义专业标准；研究员则需要把这些任务整合到统一的环境和 RL training pipeline 中，并在训练过程中持续观察指标和 trajectory，判断模型是否真正学到了预期的能力。</p>
+    <p>但这个分工未来可能会发生变化。任务格式的统一、环境和 verifier 的构建、rollout 的组织，以及训练指标和模型行为的分析，这些原本需要研究员大量参与的工作，都可能逐渐由 AI 接管。研究员的角色也可能从具体的执行者，转向整个训练流程的组织者和监督者。</p>
+    <p>当然，这里还有一个有点自嘲的可能性：post-training researcher 本身就是 AI 领域的专家——只不过在 RL 的帮助下，他们可能成为第一个被 AI 自动化的领域专家。某种意义上，这也算是 RSI 的一种早期实践。</p>
+    <p>而领域专家的重要性可能因此进一步上升。因为无论训练流程变得多么自动化，系统仍然需要有人提出值得解决的问题，并判断模型给出的结果在真实领域中是否成立。</p>
+    <p><strong>最终，RL 训练的上限不只取决于算法和算力，也取决于能否持续把真实领域中的专业知识和判断，转化为可靠的学习信号。</strong></p>
+  </section>
+{% endraw %}
