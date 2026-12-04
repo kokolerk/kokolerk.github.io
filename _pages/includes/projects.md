@@ -3,6 +3,16 @@
 <div class="project-list">
   <div class="project-item">
     <div class="project-thumb">
+      <img src="images/projects/minimax-m4.jpg" alt="MiniMax M4 project image">
+    </div>
+    <div>
+      <div class="project-name"><a href="https://github.com/MiniMax-AI/MiniMax-M4">MiniMax M4</a> <span class="project-role">(Contributor: RL scaling, MOPD)</span></div>
+      <div class="project-desc">MiniMax's flagship open-weight model, a natively multimodal MoE (2.74T total / 66B active, 1M context), pushing the intelligence frontier in reasoning, coding, and agentic capabilities.</div>
+      <div class="project-links">[<a href="https://github.com/MiniMax-AI/MiniMax-M4/blob/main/docs/MiniMax_M4_Technical_Report.pdf">tech report</a>] [<a href="https://github.com/MiniMax-AI/MiniMax-M4">github</a>]</div>
+    </div>
+  </div>
+  <div class="project-item">
+    <div class="project-thumb">
       <img src="images/projects/minimax-m3.1-flash.png" alt="MiniMax M3.1-Flash project image">
     </div>
     <div>
