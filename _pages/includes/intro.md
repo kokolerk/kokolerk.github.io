@@ -1,6 +1,6 @@
 # About Me
 
-I am a fourth-year PhD candidate in the [Department of Computer Science and Engineering](https://www.cse.cuhk.edu.hk/) at [The Chinese University of Hong Kong (CUHK)](https://www.cuhk.edu.hk/), supervised by [Prof. James Cheng](https://www.cse.cuhk.edu.hk/~jcheng/). I am currently a **Top Talent Intern at MiniMax**, working with the Foundation Model Team's Reinforcement Learning Group.
+I am a fourth-year PhD candidate in the [Department of Computer Science and Engineering](https://www.cse.cuhk.edu.hk/) at [The Chinese University of Hong Kong (CUHK)](https://www.cuhk.edu.hk/), supervised by [Prof. James Cheng](https://www.cse.cuhk.edu.hk/~jcheng/).
 
 My research focuses on improving **multi-turn coding agents** through **reinforcement learning (RL)** and **on-policy distillation (OPD)**.
 

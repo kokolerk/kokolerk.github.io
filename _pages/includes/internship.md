@@ -9,7 +9,7 @@
     </div>
     <div class="career-details">
       <p class="career-team">Foundation Model Team · Reinforcement Learning Group</p>
-      <p>Working on MOPD and RL scaling, contributing to releases of the M-series LLMs, including <a href="https://huggingface.co/MiniMaxAI/MiniMax-M3.1-Flash">MiniMax M3.1-Flash</a>.</p>
+      <p>Working on MOPD and RL scaling, contributing to releases of the M-series LLMs, including <a href="https://huggingface.co/MiniMaxAI/MiniMax-M3.1-Flash">MiniMax M3.1-Flash</a> and <a href="https://www.minimax.io/blog/m4">MiniMax M4</a>.</p>
     </div>
   </article>
   <article class="career-card">
